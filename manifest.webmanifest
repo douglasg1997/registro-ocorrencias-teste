@@ -1,0 +1,16 @@
+{
+  "name": "Registro de Ocorrências - Defesa Civil",
+  "short_name": "Ocorrências",
+  "description": "Registro rápido de ocorrências, funciona sem internet.",
+  "lang": "pt-BR",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101619",
+  "theme_color": "#101619",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

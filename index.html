@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101619">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Registro de Ocorrências · Defesa Civil</title>
+<style>
+:root{
+  --bg:#101619;--ink:#f5f3ee;--ink-2:#c9d0d2;--muted:#9fadb2;
+  --areia:#e8c39a;--areia-forte:#f4d7b4;--agua:#5eead4;--ok:#6ee7a0;--bad:#ff9b9b;
+  --vidro:rgba(255,255,255,.055);--vidro-forte:rgba(255,255,255,.1);--borda:rgba(255,255,255,.13);
+  --r-g:28px;--r:20px;--r-pill:999px;
+  --sans:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --titulo:Bahnschrift,"Segoe UI Variable Display","Segoe UI",sans-serif;
+  --suave:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.45;min-height:100vh;
+  padding:env(safe-area-inset-top) 0 calc(88px + env(safe-area-inset-bottom));overflow-x:hidden}
+body::before,body::after{content:"";position:fixed;z-index:-1;width:60vmax;height:60vmax;border-radius:50%;filter:blur(90px);opacity:.16;pointer-events:none}
+body::before{background:var(--agua);top:-25vmax;left:-20vmax;animation:luz 38s ease-in-out infinite alternate}
+body::after{background:#ff9a4d;bottom:-30vmax;right:-20vmax;animation:luz 46s ease-in-out infinite alternate-reverse}
+@keyframes luz{to{transform:translate(8vmax,6vmax)}}
+:focus-visible{outline:3px solid var(--agua);outline-offset:2px}
+button,input,textarea{font:inherit;color:inherit}
+.wrap{max-width:640px;margin:0 auto;padding:0 16px}
+
+/* topo */
+.topo{position:sticky;top:0;z-index:5;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(16,22,25,.72);border-bottom:1px solid var(--borda)}
+.topo .wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;padding-bottom:12px}
+h1{font-family:var(--titulo);font-weight:300;letter-spacing:.14em;text-transform:uppercase;font-size:1.05rem;margin:0}
+h1 b{font-weight:700;color:var(--areia)}
+.selos{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.selo{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--borda);background:var(--vidro);border-radius:var(--r-pill);padding:4px 11px;font-size:.78rem;color:var(--ink-2);white-space:nowrap}
+.selo i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
+.selo.off i{background:var(--bad);border-radius:2px}
+.teste{background:rgba(232,195,154,.12);border:1px solid rgba(232,195,154,.4);border-radius:var(--r);padding:10px 14px;margin:14px 0 0;font-size:.85rem;color:var(--areia-forte)}
+
+/* abas (barra inferior) */
+nav.abas{position:fixed;left:0;right:0;bottom:0;z-index:6;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);background:rgba(16,22,25,.82);border-top:1px solid var(--borda);padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+nav.abas .in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.aba{min-height:52px;border:1px solid var(--borda);background:var(--vidro);border-radius:var(--r-pill);display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;color:var(--ink-2);transition:background .2s var(--suave),transform .2s var(--suave)}
+.aba svg{width:20px;height:20px}
+.aba[aria-selected="true"]{background:var(--areia);color:#1d1710;border-color:var(--areia);font-weight:700}
+.aba .n{background:var(--bad);color:#1d1710;border-radius:var(--r-pill);padding:0 7px;font-size:.75rem;font-weight:700}
+.aba[aria-selected="true"] .n{background:#1d1710;color:var(--areia)}
+section.painel{display:none;padding-top:18px}
+section.painel.ativo{display:block;animation:entra .35s var(--suave) both}
+@keyframes entra{from{opacity:0;transform:translateY(8px)}}
+
+/* formulario */
+.bloco{background:var(--vidro);border:1px solid var(--borda);border-radius:var(--r-g);padding:16px;margin-bottom:14px}
+h2{font-family:var(--titulo);font-weight:300;letter-spacing:.12em;text-transform:uppercase;font-size:.82rem;color:var(--areia);margin:0 0 12px}
+label.rot{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
+label.rot:first-of-type{margin-top:0}
+.campo{width:100%;min-height:52px;background:rgba(0,0,0,.28);border:1px solid var(--borda);border-radius:var(--r);padding:10px 16px;color:var(--ink)}
+.campo::placeholder{color:#7b898e}
+textarea.campo{min-height:76px;resize:vertical}
+.tipos{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.tipo{min-height:64px;border:1px solid var(--borda);background:var(--vidro);border-radius:var(--r);display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;text-align:left;color:var(--ink);transition:transform .2s var(--suave),background .2s}
+.tipo svg{width:28px;height:28px;flex:none;stroke:var(--areia)}
+.tipo[aria-pressed="true"]{background:var(--areia);color:#1d1710;border-color:var(--areia);font-weight:700}
+.tipo[aria-pressed="true"] svg{stroke:#1d1710}
+.tipo[aria-pressed="true"]::after{content:"✓";margin-left:auto;font-weight:700}
+.gps{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.btn{min-height:52px;border-radius:var(--r-pill);border:1px solid var(--borda);background:var(--vidro-forte);padding:0 20px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .2s var(--suave)}
+.btn:active{transform:scale(.97)}
+.btn svg{width:20px;height:20px}
+.btn.prim{background:var(--areia);color:#1d1710;border-color:var(--areia);font-weight:700}
+.btn.grande{width:100%;min-height:62px;font-size:1.1rem}
+.btn.perigo{color:var(--bad)}
+.gpsinfo{font-size:.82rem;color:var(--muted)}
+.cont{display:grid;gap:10px}
+.lin{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(0,0,0,.2);border:1px solid var(--borda);border-radius:var(--r);padding:6px 6px 6px 16px}
+.lin span.nome{font-size:1rem}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:52px;height:52px;border-radius:50%;border:1px solid var(--borda);background:var(--vidro-forte);font-size:1.6rem;line-height:1;cursor:pointer}
+.step button:active{background:var(--areia);color:#1d1710}
+.step input{width:64px;height:52px;text-align:center;font-size:1.3rem;font-weight:700;background:transparent;border:0;color:var(--ink);-moz-appearance:textfield}
+.step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.lin.obito .nome{color:var(--bad)}
+.ajuda{font-size:.8rem;color:var(--muted);margin:6px 2px 0}
+.erro{color:var(--bad);font-size:.9rem;margin:8px 2px 0;min-height:1.2em}
+.avisoobs{font-size:.8rem;color:var(--areia-forte)}
+
+/* lista */
+.reg{background:var(--vidro);border:1px solid var(--borda);border-radius:var(--r);padding:14px 16px;margin-bottom:10px}
+.reg .topo2{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.reg b{font-size:1.02rem}
+.reg .loc{color:var(--ink-2);font-size:.92rem}
+.reg .hora{color:var(--muted);font-size:.8rem}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{border:1px solid var(--borda);border-radius:var(--r-pill);padding:2px 10px;font-size:.8rem;color:var(--ink-2)}
+.chip.o{color:var(--bad);border-color:rgba(255,155,155,.5)}
+.st{font-size:.75rem;border-radius:var(--r-pill);padding:2px 10px;border:1px solid var(--borda);white-space:nowrap}
+.st.pend{color:var(--areia-forte);border-color:rgba(232,195,154,.5)}
+.st.env{color:var(--ok);border-color:rgba(110,231,160,.5)}
+.vazio{text-align:center;color:var(--muted);padding:40px 10px}
+
+/* resumo */
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}
+.kpi{background:rgba(0,0,0,.2);border:1px solid var(--borda);border-radius:var(--r);padding:12px 14px}
+.kpi b{display:block;font-family:var(--titulo);font-size:1.7rem;font-weight:600}
+.kpi span{font-size:.8rem;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+td,th{padding:7px 4px;border-bottom:1px solid var(--borda);text-align:left}
+th{color:var(--muted);font-weight:500;font-size:.8rem}
+td.n,th.n{text-align:right}
+.acoes{display:grid;gap:10px}
+
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;background:var(--ok);color:#10261a;padding:12px 22px;border-radius:var(--r-pill);font-weight:700;z-index:9;pointer-events:none;transition:all .3s var(--suave)}
+.toast.v{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="topo"><div class="wrap">
+  <h1>Ocorrências <b>Defesa Civil</b></h1>
+  <div class="selos">
+    <span class="selo" id="selRede"><i></i><span>Online</span></span>
+  </div>
+</div></header>
+
+<main class="wrap">
+  <div class="teste" role="note"><b>Versão de teste.</b> Use somente dados fictícios. Os registros ficam apenas neste aparelho.</div>
+
+  <!-- NOVO -->
+  <section class="painel ativo" id="p-novo" role="tabpanel" aria-label="Novo registro">
+    <form id="form" novalidate>
+      <div class="bloco">
+        <h2>Tipo da ocorrência</h2>
+        <div class="tipos" id="tipos"></div>
+      </div>
+
+      <div class="bloco">
+        <h2>Local</h2>
+        <div class="gps">
+          <button type="button" class="btn" id="btnGps">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+            Usar minha posição
+          </button>
+          <span class="gpsinfo" id="gpsInfo" aria-live="polite">Sem posição</span>
+        </div>
+        <label class="rot" for="rua">Rua ou trecho</label>
+        <input class="campo" id="rua" autocomplete="off" placeholder="Ex.: Rua das Flores">
+        <label class="rot" for="bairro">Bairro</label>
+        <input class="campo" id="bairro" autocomplete="off" placeholder="Ex.: Boqueirão">
+        <p class="ajuda">Não precisa do número da casa.</p>
+      </div>
+
+      <div class="bloco">
+        <h2>Pessoas e residências afetadas</h2>
+        <div class="cont" id="contadores"></div>
+      </div>
+
+      <div class="bloco">
+        <h2>Data e detalhes</h2>
+        <label class="rot" for="data">Data e hora da ocorrência</label>
+        <input class="campo" type="datetime-local" id="data">
+        <label class="rot" for="obs">Observação (opcional)</label>
+        <textarea class="campo" id="obs" maxlength="140" placeholder="Ex.: água na altura do joelho"></textarea>
+        <p class="avisoobs">Não escreva nomes, CPF ou telefone.</p>
+        <label class="rot" for="agente">Agente (fica salvo neste aparelho)</label>
+        <input class="campo" id="agente" autocomplete="off" placeholder="Ex.: Agente 12">
+      </div>
+
+      <div class="erro" id="erro" role="alert"></div>
+      <button class="btn prim grande" type="submit">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>
+        Salvar registro
+      </button>
+    </form>
+  </section>
+
+  <!-- REGISTROS -->
+  <section class="painel" id="p-reg" role="tabpanel" aria-label="Registros">
+    <div id="lista"></div>
+  </section>
+
+  <!-- RESUMO -->
+  <section class="painel" id="p-res" role="tabpanel" aria-label="Resumo e exportação">
+    <div class="bloco">
+      <h2>Resumo dos registros</h2>
+      <div class="kpis" id="kpis"></div>
+      <table id="tabTipos"></table>
+    </div>
+    <div class="bloco">
+      <h2>Exportar</h2>
+      <div class="acoes">
+        <button class="btn prim" id="btnCsv">Baixar planilha (CSV)</button>
+        <button class="btn" id="btnJson">Baixar cópia de segurança (JSON)</button>
+        <button class="btn perigo" id="btnLimpar">Apagar todos os registros</button>
+      </div>
+      <p class="ajuda">O CSV abre direto no Excel. Baixe uma cópia com frequência: se o navegador for limpo, os registros deste aparelho se perdem.</p>
+    </div>
+  </section>
+</main>
+
+<nav class="abas" aria-label="Seções"><div class="in" role="tablist">
+  <button class="aba" role="tab" aria-selected="true" data-p="p-novo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Novo</button>
+  <button class="aba" role="tab" aria-selected="false" data-p="p-reg">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Registros <span class="n" id="nPend" hidden>0</span></button>
+  <button class="aba" role="tab" aria-selected="false" data-p="p-res">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Resumo</button>
+</div></nav>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+'use strict';
+var CHAVE='defesacivil.ocorrencias.v1', CHAVE_AG='defesacivil.agente';
+
+var ic=function(d){return '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>'};
+var TIPOS=[
+ {id:'alagamento',n:'Alagamento',i:ic('<path d="M3 15c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 20c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/><path d="M12 3c2 3 4 5 4 7a4 4 0 0 1-8 0c0-2 2-4 4-7z"/>')},
+ {id:'destelhamento',n:'Destelhamento',i:ic('<path d="M3 11l9-7 9 7"/><path d="M6 10v10h12V10"/><path d="M9 6l3 4"/>')},
+ {id:'queda_arvore',n:'Queda de árvore',i:ic('<circle cx="12" cy="8" r="5"/><path d="M12 13v8M9 21h6"/>')},
+ {id:'deslizamento',n:'Deslizamento',i:ic('<path d="M3 8l8 3 4 4 6 1"/><path d="M3 14l6 2 3 3"/>')},
+ {id:'acamado',n:'Acamado em área alagada',i:ic('<path d="M3 18V8M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.5"/>')},
+ {id:'outro',n:'Outro',i:ic('<circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/>')}
+];
+var CONT=[
+ {id:'idosos',n:'Idosos'},{id:'mulheres',n:'Mulheres'},{id:'criancas',n:'Crianças'},
+ {id:'obitos',n:'Óbitos',cls:'obito'},{id:'residencias',n:'Residências afetadas'}
+];
+var $=function(s){return document.querySelector(s)};
+var tipoSel=null, gps=null;
+
+/* ---------- armazenamento ---------- */
+function ler(){try{return JSON.parse(localStorage.getItem(CHAVE)||'[]')}catch(e){return []}}
+function gravar(l){localStorage.setItem(CHAVE,JSON.stringify(l))}
+function novoId(){return (window.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+
+/* ---------- interface ---------- */
+function montarTipos(){
+  $('#tipos').innerHTML=TIPOS.map(function(t){
+    return '<button type="button" class="tipo" aria-pressed="false" data-id="'+t.id+'">'+t.i+'<span>'+t.n+'</span></button>';
+  }).join('');
+  $('#tipos').addEventListener('click',function(e){
+    var b=e.target.closest('.tipo'); if(!b) return;
+    tipoSel=b.dataset.id;
+    document.querySelectorAll('.tipo').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});
+    $('#erro').textContent='';
+  });
+}
+function montarContadores(){
+  $('#contadores').innerHTML=CONT.map(function(c){
+    return '<div class="lin '+(c.cls||'')+'"><span class="nome">'+c.n+'</span><div class="step">'+
+      '<button type="button" data-c="'+c.id+'" data-d="-1" aria-label="Diminuir '+c.n+'">−</button>'+
+      '<input type="number" inputmode="numeric" min="0" max="9999" value="0" id="c-'+c.id+'" aria-label="'+c.n+'">'+
+      '<button type="button" data-c="'+c.id+'" data-d="1" aria-label="Aumentar '+c.n+'">+</button></div></div>';
+  }).join('');
+  $('#contadores').addEventListener('click',function(e){
+    var b=e.target.closest('button[data-c]'); if(!b) return;
+    var i=$('#c-'+b.dataset.c), v=(parseInt(i.value,10)||0)+parseInt(b.dataset.d,10);
+    i.value=Math.max(0,Math.min(9999,v));
+  });
+}
+function agora(){var d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
+function toast(m){var t=$('#toast');t.textContent=m;t.classList.add('v');clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove('v')},2200)}
+function aba(id){
+  document.querySelectorAll('.painel').forEach(function(p){p.classList.toggle('ativo',p.id===id)});
+  document.querySelectorAll('.aba').forEach(function(a){a.setAttribute('aria-selected',a.dataset.p===id?'true':'false')});
+  if(id==='p-reg')desenharLista(); if(id==='p-res')desenharResumo();
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('.aba').forEach(function(a){a.addEventListener('click',function(){aba(a.dataset.p)})});
+
+/* ---------- GPS ---------- */
+$('#btnGps').addEventListener('click',function(){
+  var info=$('#gpsInfo');
+  if(!navigator.geolocation){info.textContent='Este aparelho não tem GPS no navegador.';return}
+  info.textContent='Buscando posição…';
+  navigator.geolocation.getCurrentPosition(function(p){
+    gps={lat:+p.coords.latitude.toFixed(5),lon:+p.coords.longitude.toFixed(5),prec:Math.round(p.coords.accuracy)};
+    info.textContent='Posição salva (precisão ~'+gps.prec+' m)';
+    $('#erro').textContent='';
+  },function(){
+    info.textContent='Não foi possível pegar a posição. Preencha a rua.';
+  },{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+});
+
+/* ---------- salvar ---------- */
+function limpar(){
+  tipoSel=null;gps=null;
+  document.querySelectorAll('.tipo').forEach(function(x){x.setAttribute('aria-pressed','false')});
+  CONT.forEach(function(c){$('#c-'+c.id).value=0});
+  $('#rua').value='';$('#bairro').value='';$('#obs').value='';
+  $('#data').value=agora();$('#gpsInfo').textContent='Sem posição';
+}
+$('#form').addEventListener('submit',function(e){
+  e.preventDefault();
+  var rua=$('#rua').value.trim(), bairro=$('#bairro').value.trim();
+  if(!tipoSel){$('#erro').textContent='Escolha o tipo da ocorrência.';return}
+  if(!gps && !rua && !bairro){$('#erro').textContent='Informe o local: use a posição ou escreva a rua/bairro.';return}
+  if(!$('#data').value){$('#erro').textContent='Informe a data e a hora.';return}
+  var ag=$('#agente').value.trim();
+  localStorage.setItem(CHAVE_AG,ag);
+  var r={id:novoId(),data:$('#data').value,tipo:tipoSel,rua:rua,bairro:bairro,
+    lat:gps?gps.lat:'',lon:gps?gps.lon:'',prec:gps?gps.prec:'',
+    obs:$('#obs').value.trim(),agente:ag,criado:new Date().toISOString(),enviado:false};
+  CONT.forEach(function(c){r[c.id]=Math.max(0,parseInt($('#c-'+c.id).value,10)||0)});
+  var l=ler();l.push(r);
+  try{gravar(l)}catch(x){$('#erro').textContent='Não coube na memória do aparelho. Baixe e apague registros antigos.';return}
+  limpar();atualizarContagem();toast('Registro salvo');
+  window.scrollTo({top:0,behavior:'smooth'});
+});
+
+/* ---------- lista ---------- */
+function nomeTipo(id){for(var i=0;i<TIPOS.length;i++)if(TIPOS[i].id===id)return TIPOS[i].n;return id}
+function fmt(dt){var d=new Date(dt);return isNaN(d)?dt:d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}
+function desenharLista(){
+  var l=ler().slice().reverse();
+  if(!l.length){$('#lista').innerHTML='<div class="vazio">Nenhum registro ainda.</div>';return}
+  $('#lista').innerHTML=l.map(function(r){
+    var loc=[r.rua,r.bairro].filter(Boolean).join(' · ')||(r.lat!==''?('GPS '+r.lat+', '+r.lon):'Sem local');
+    var chips=CONT.filter(function(c){return r[c.id]>0}).map(function(c){
+      return '<span class="chip'+(c.id==='obitos'?' o':'')+'">'+c.n+': '+r[c.id]+'</span>'}).join('');
+    return '<div class="reg"><div class="topo2"><div><b>'+esc(nomeTipo(r.tipo))+'</b><div class="loc">'+esc(loc)+'</div><div class="hora">'+esc(fmt(r.data))+'</div></div>'+
+      '<span class="st '+(r.enviado?'env':'pend')+'">'+(r.enviado?'Enviado':'Pendente')+'</span></div>'+
+      (chips?'<div class="chips">'+chips+'</div>':'')+
+      (r.obs?'<div class="loc">'+esc(r.obs)+'</div>':'')+
+      '<div style="margin-top:8px"><button class="btn perigo" data-del="'+esc(r.id)+'" style="min-height:44px">Excluir</button></div></div>';
+  }).join('');
+}
+$('#lista').addEventListener('click',function(e){
+  var b=e.target.closest('[data-del]');if(!b)return;
+  if(!confirm('Excluir este registro? Não dá para desfazer.'))return;
+  gravar(ler().filter(function(r){return r.id!==b.dataset.del}));
+  desenharLista();atualizarContagem();toast('Registro excluído');
+});
+
+/* ---------- resumo e exportacao ---------- */
+function desenharResumo(){
+  var l=ler(), s={idosos:0,mulheres:0,criancas:0,obitos:0,residencias:0}, por={};
+  l.forEach(function(r){for(var k in s)s[k]+=r[k]||0;por[r.tipo]=(por[r.tipo]||0)+1});
+  var k=[['Registros',l.length],['Residências',s.residencias],['Idosos',s.idosos],['Mulheres',s.mulheres],['Crianças',s.criancas],['Óbitos',s.obitos]];
+  $('#kpis').innerHTML=k.map(function(x){return '<div class="kpi"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>'}).join('');
+  var linhas=TIPOS.filter(function(t){return por[t.id]}).map(function(t){return '<tr><td>'+t.n+'</td><td class="n">'+por[t.id]+'</td></tr>'}).join('');
+  $('#tabTipos').innerHTML='<tr><th>Tipo</th><th class="n">Registros</th></tr>'+(linhas||'<tr><td colspan="2" class="vazio">Sem dados</td></tr>');
+}
+var COLS=[['id','id'],['data','data_ocorrencia'],['tipo','tipo'],['rua','rua'],['bairro','bairro'],['lat','latitude'],['lon','longitude'],['prec','precisao_m'],
+ ['idosos','idosos'],['mulheres','mulheres'],['criancas','criancas'],['obitos','obitos'],['residencias','residencias_afetadas'],['obs','observacao'],['agente','agente'],['criado','registrado_em'],['enviado','enviado']];
+function celula(v){
+  var s=String(v==null?'':v);
+  if(/^[=+\-@\t\r]/.test(s)) s="'"+s; // evita formula no Excel
+  return '"'+s.replace(/"/g,'""')+'"';
+}
+function baixar(nome,conteudo,tipo){
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([conteudo],{type:tipo}));a.download=nome;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+}
+function stamp(){return new Date().toISOString().slice(0,16).replace(/[-:T]/g,'').replace(/^(\d{8})(\d{4})$/,'$1_$2')}
+$('#btnCsv').addEventListener('click',function(){
+  var l=ler();if(!l.length){toast('Sem registros');return}
+  var linhas=[COLS.map(function(c){return celula(c[1])}).join(';')];
+  l.forEach(function(r){linhas.push(COLS.map(function(c){
+    var v=r[c[0]]; if(c[0]==='tipo')v=nomeTipo(v); if(c[0]==='enviado')v=v?'sim':'nao'; return celula(v)}).join(';'))});
+  baixar('ocorrencias_'+stamp()+'.csv','﻿'+linhas.join('\r\n'),'text/csv;charset=utf-8');
+});
+$('#btnJson').addEventListener('click',function(){
+  var l=ler();if(!l.length){toast('Sem registros');return}
+  baixar('ocorrencias_backup_'+stamp()+'.json',JSON.stringify(l,null,1),'application/json');
+});
+$('#btnLimpar').addEventListener('click',function(){
+  if(!ler().length)return;
+  if(!confirm('Apagar TODOS os registros deste aparelho? Baixe uma cópia antes. Não dá para desfazer.'))return;
+  gravar([]);desenharResumo();atualizarContagem();toast('Registros apagados');
+});
+
+/* ---------- estado ---------- */
+function atualizarContagem(){
+  var n=ler().filter(function(r){return !r.enviado}).length, el=$('#nPend');
+  el.textContent=n;el.hidden=n===0;
+}
+function rede(){
+  var on=navigator.onLine, s=$('#selRede');
+  s.classList.toggle('off',!on);s.lastChild.textContent=on?'Online':'Sem internet';
+}
+window.addEventListener('online',rede);window.addEventListener('offline',rede);
+
+/* ---------- inicio ---------- */
+montarTipos();montarContadores();
+$('#data').value=agora();$('#agente').value=localStorage.getItem(CHAVE_AG)||'';
+atualizarContagem();rede();
+if('serviceWorker' in navigator){
+  window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
+}
+})();
+</script>
+</body>
+</html>
