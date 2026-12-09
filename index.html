@@ -190,6 +190,19 @@ td.n,th.n{text-align:right}
       <table id="tabTipos"></table>
     </div>
     <div class="bloco">
+      <h2>Envio para a planilha</h2>
+      <div class="gpsinfo" id="envStatus" aria-live="polite">Envio não configurado.</div>
+      <label class="rot" for="envUrl">Endereço do envio</label>
+      <input class="campo" id="envUrl" autocomplete="off" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec">
+      <label class="rot" for="envChave">Chave</label>
+      <input class="campo" id="envChave" type="password" autocomplete="off" placeholder="Chave combinada">
+      <div class="acoes" style="margin-top:12px">
+        <button class="btn" id="btnSalvarEnv">Salvar configuração</button>
+        <button class="btn prim" id="btnEnviar">Enviar pendentes agora</button>
+      </div>
+      <p class="ajuda">Configure uma vez por aparelho. Depois, os registros são enviados sozinhos quando houver internet.</p>
+    </div>
+    <div class="bloco">
       <h2>Exportar</h2>
       <div class="acoes">
         <button class="btn prim" id="btnCsv">Baixar planilha (CSV)</button>
@@ -269,7 +282,7 @@ function toast(m){var t=$('#toast');t.textContent=m;t.classList.add('v');clearTi
 function aba(id){
   document.querySelectorAll('.painel').forEach(function(p){p.classList.toggle('ativo',p.id===id)});
   document.querySelectorAll('.aba').forEach(function(a){a.setAttribute('aria-selected',a.dataset.p===id?'true':'false')});
-  if(id==='p-reg')desenharLista(); if(id==='p-res')desenharResumo();
+  if(id==='p-reg')desenharLista(); if(id==='p-res'){desenharResumo();resumoEnvio()}
   window.scrollTo(0,0);
 }
 document.querySelectorAll('.aba').forEach(function(a){a.addEventListener('click',function(){aba(a.dataset.p)})});
@@ -312,6 +325,7 @@ $('#form').addEventListener('submit',function(e){
   try{gravar(l)}catch(x){$('#erro').textContent='Não coube na memória do aparelho. Baixe e apague registros antigos.';return}
   limpar();atualizarContagem();toast('Registro salvo');
   window.scrollTo({top:0,behavior:'smooth'});
+  enviar(false);
 });
 
 /* ---------- lista ---------- */
@@ -377,6 +391,48 @@ $('#btnLimpar').addEventListener('click',function(){
   gravar([]);desenharResumo();atualizarContagem();toast('Registros apagados');
 });
 
+/* ---------- envio (planilha Google via Apps Script) ---------- */
+var K_URL='defesacivil.envio.url', K_CHAVE='defesacivil.envio.chave', enviando=false, ultErro='';
+function cfgEnvio(){return {url:(localStorage.getItem(K_URL)||'').trim(),chave:localStorage.getItem(K_CHAVE)||''}}
+function statusEnvio(m){var e=$('#envStatus');if(e)e.textContent=m}
+function urlValida(u){return /^https:\/\/script\.google\.com\/macros\/s\/[^\s]+\/exec$/.test(u)}
+function resumoEnvio(){
+  var c=cfgEnvio(), n=ler().filter(function(r){return !r.enviado}).length;
+  if(!c.url||!c.chave) return statusEnvio('Envio não configurado. Os registros ficam só neste aparelho.');
+  statusEnvio(n?('Configurado. '+n+' registro(s) aguardando envio.'+(ultErro?' '+ultErro:'')):'Configurado. Tudo enviado.');
+}
+function enviar(manual){
+  var c=cfgEnvio();
+  if(!c.url||!c.chave){if(manual)toast('Configure o envio primeiro');return Promise.resolve()}
+  if(enviando)return Promise.resolve();
+  var pend=ler().filter(function(r){return !r.enviado}).slice(0,200);
+  if(!pend.length){resumoEnvio();if(manual)toast('Nada para enviar');return Promise.resolve()}
+  if(!navigator.onLine){statusEnvio('Sem internet. '+pend.length+' registro(s) aguardando.');return Promise.resolve()}
+  enviando=true;statusEnvio('Enviando '+pend.length+' registro(s)…');
+  var carga=pend.map(function(r){var o={};for(var k in r)o[k]=r[k];o.tipo=nomeTipo(r.tipo);return o});
+  return fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({chave:c.chave,registros:carga})})
+    .then(function(r){return r.json()})
+    .then(function(j){
+      if(!j||!j.ok){ultErro=j&&j.erro==='chave_invalida'?'Chave incorreta: confira a configuração.':'O último envio falhou.';resumoEnvio();return}
+      ultErro='';
+      var ok={};(j.recebidos||[]).forEach(function(id){ok[id]=true});
+      var l=ler();l.forEach(function(r){if(ok[r.id])r.enviado=true});gravar(l);
+      atualizarContagem();resumoEnvio();desenharLista();
+      if(manual)toast('Enviado');
+    })
+    .catch(function(){ultErro='Sem conexão com o envio; tentaremos de novo.';resumoEnvio()})
+    .then(function(){enviando=false});
+}
+$('#btnSalvarEnv').addEventListener('click',function(){
+  var u=$('#envUrl').value.trim(), k=$('#envChave').value;
+  if(!urlValida(u)){toast('Endereço inválido');return}
+  if(!k){toast('Informe a chave');return}
+  localStorage.setItem(K_URL,u);localStorage.setItem(K_CHAVE,k);
+  $('#envChave').value='';$('#envChave').placeholder='Chave salva';resumoEnvio();toast('Configuração salva');enviar(false);
+});
+$('#btnEnviar').addEventListener('click',function(){enviar(true)});
+window.addEventListener('online',function(){enviar(false)});
+
 /* ---------- estado ---------- */
 function atualizarContagem(){
   var n=ler().filter(function(r){return !r.enviado}).length, el=$('#nPend');
@@ -392,6 +448,8 @@ window.addEventListener('online',rede);window.addEventListener('offline',rede);
 montarTipos();montarContadores();
 $('#data').value=agora();$('#agente').value=localStorage.getItem(CHAVE_AG)||'';
 atualizarContagem();rede();
+$('#envUrl').value=cfgEnvio().url;if(cfgEnvio().chave)$('#envChave').placeholder='Chave salva';
+resumoEnvio();enviar(false);
 if('serviceWorker' in navigator){
   window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
 }
