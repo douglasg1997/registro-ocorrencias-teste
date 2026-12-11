@@ -164,7 +164,7 @@ td.n,th.n{text-align:right}
         <input class="campo" id="rua" autocomplete="off" placeholder="Ex.: Rua das Flores">
         <label class="rot" for="bairro">Bairro</label>
         <input class="campo" id="bairro" autocomplete="off" placeholder="Ex.: Boqueirão">
-        <p class="ajuda">Não precisa do número da casa.</p>
+        <p class="ajuda">Não precisa do número da casa. Com o GPS, a rua é sugerida: confira. Endereços © OpenStreetMap.</p>
       </div>
 
       <div class="bloco">
@@ -306,23 +306,65 @@ function aba(id){
 }
 document.querySelectorAll('.aba').forEach(function(a){a.addEventListener('click',function(){aba(a.dataset.p)})});
 
+/* ---------- endereco pela posicao (OpenStreetMap / Nominatim) ---------- */
+var buscaGps=0, sugerido={rua:'',bairro:''};
+function enderecoDe(lat,lon){
+  var ctl=window.AbortController?new AbortController():null, t=setTimeout(function(){if(ctl)ctl.abort()},8000);
+  var u='https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&addressdetails=1&accept-language=pt-BR&lat='+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lon);
+  return fetch(u,ctl?{signal:ctl.signal}:{})
+    .then(function(r){if(!r.ok)throw 0;return r.json()})
+    .then(function(j){
+      clearTimeout(t);var a=(j&&j.address)||{};   // numero da casa fica de fora de proposito
+      return {rua:a.road||a.pedestrian||a.footway||'',bairro:a.suburb||a.neighbourhood||a.quarter||a.city_district||''};
+    },function(e){clearTimeout(t);throw e});
+}
+/* so preenche campo vazio ou que ainda tem a sugestao anterior */
+function sugerir(e){
+  ['rua','bairro'].forEach(function(k){
+    var c=$('#'+k);
+    if(!c.value.trim()||c.value===sugerido[k]){c.value=e[k];sugerido[k]=e[k]}
+  });
+}
+/* registros feitos sem internet: completa a rua antes de enviar (1 consulta por segundo) */
+function completarEnderecos(lista){
+  var faltam=lista.filter(function(r){return r.lat!==''&&!r.rua}).slice(0,20);
+  return faltam.reduce(function(p,r,i){
+    return p.then(function(){return new Promise(function(ok){setTimeout(ok,i?1100:0)})})
+      .then(function(){return enderecoDe(r.lat,r.lon)})
+      .then(function(e){
+        if(!e.rua&&!e.bairro)return;
+        r.rua=e.rua; if(!r.bairro)r.bairro=e.bairro;
+        var l=ler();l.forEach(function(x){if(x.id===r.id){x.rua=r.rua;x.bairro=r.bairro}});gravar(l);
+      }).catch(function(){});
+  },Promise.resolve());
+}
+
 /* ---------- GPS ---------- */
 $('#btnGps').addEventListener('click',function(){
   var info=$('#gpsInfo');
   if(!navigator.geolocation){info.textContent='Este aparelho não tem GPS no navegador.';return}
-  info.textContent='Buscando posição…';
+  info.textContent='Buscando posição… sem internet pode demorar.';
+  var vez=++buscaGps;
   navigator.geolocation.getCurrentPosition(function(p){
+    if(vez!==buscaGps)return;
     gps={lat:+p.coords.latitude.toFixed(5),lon:+p.coords.longitude.toFixed(5),prec:Math.round(p.coords.accuracy)};
-    info.textContent='Posição salva (precisão ~'+gps.prec+' m)';
+    var base='Posição salva (precisão ~'+gps.prec+' m)';
+    info.textContent=base+'. Buscando a rua…';
     $('#erro').textContent='';
+    enderecoDe(gps.lat,gps.lon).then(function(e){
+      if(vez!==buscaGps)return;
+      sugerir(e);info.textContent=base+(e.rua?'. Confira a rua.':'. Rua não encontrada.');
+    }).catch(function(){
+      if(vez===buscaGps)info.textContent=base+'. Sem internet: a rua será completada no envio.';
+    });
   },function(){
-    info.textContent='Não foi possível pegar a posição. Preencha a rua.';
-  },{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+    if(vez===buscaGps)info.textContent='Não foi possível pegar a posição. Preencha a rua.';
+  },{enableHighAccuracy:true,timeout:45000,maximumAge:120000});
 });
 
 /* ---------- salvar ---------- */
 function limpar(){
-  tipoSel=null;gps=null;
+  tipoSel=null;gps=null;buscaGps++;sugerido={rua:'',bairro:''};
   document.querySelectorAll('.tipo').forEach(function(x){x.setAttribute('aria-pressed','false')});
   CONT.forEach(function(c){$('#c-'+c.id).value=0});
   $('#rua').value='';$('#bairro').value='';$('#obs').value='';
@@ -436,8 +478,10 @@ function enviar(manual){
   if(!pend.length){resumoEnvio();if(manual)toast('Nada para enviar');return Promise.resolve()}
   if(!navigator.onLine){statusEnvio('Sem internet. '+pend.length+' registro(s) aguardando.');return Promise.resolve()}
   enviando=true;statusEnvio('Enviando '+pend.length+' registro(s)…');
-  var carga=pend.map(function(r){var o={};for(var k in r)o[k]=r[k];o.tipo=nomeTipo(r.tipo);return o});
-  return fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({chave:c.chave,registros:carga})})
+  return completarEnderecos(pend).then(function(){
+      var carga=pend.map(function(r){var o={};for(var k in r)o[k]=r[k];o.tipo=nomeTipo(r.tipo);return o});
+      return fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({chave:c.chave,registros:carga})});
+    })
     .then(function(r){return r.json()})
     .then(function(j){
       if(!j||!j.ok){senhaRecusada=!!j&&j.erro==='chave_invalida';ultErro=senhaRecusada?'Senha não aceita.':'O último envio falhou.';resumoEnvio();return}
