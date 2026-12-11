@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#101619">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>Registro de Ocorrências · Defesa Civil</title>
 <style>
 :root{
@@ -25,6 +26,7 @@ body::before,body::after{content:"";position:fixed;z-index:-1;width:60vmax;heigh
 body::before{background:var(--agua);top:-25vmax;left:-20vmax;animation:luz 38s ease-in-out infinite alternate}
 body::after{background:#ff9a4d;bottom:-30vmax;right:-20vmax;animation:luz 46s ease-in-out infinite alternate-reverse}
 @keyframes luz{to{transform:translate(8vmax,6vmax)}}
+[hidden]{display:none!important}
 :focus-visible{outline:3px solid var(--agua);outline-offset:2px}
 button,input,textarea{font:inherit;color:inherit}
 .wrap{max-width:640px;margin:0 auto;padding:0 16px}
@@ -127,10 +129,22 @@ td.n,th.n{text-align:right}
 </div></header>
 
 <main class="wrap">
-  <div class="teste" role="note"><b>Versão de teste.</b> Use somente dados fictícios. Os registros ficam apenas neste aparelho.</div>
+  <div class="teste" role="note"><b>Versão de teste.</b> Use somente dados fictícios.</div>
 
   <!-- NOVO -->
   <section class="painel ativo" id="p-novo" role="tabpanel" aria-label="Novo registro">
+    <div class="bloco" id="cardAcesso" hidden>
+      <h2>Primeiro acesso</h2>
+      <label class="rot" for="senha">Senha da equipe</label>
+      <input class="campo" id="senha" type="password" autocomplete="current-password" enterkeyhint="go">
+      <p class="ajuda">Digite uma única vez. Sem ela, os registros ficam só neste aparelho.</p>
+      <div class="erro" id="erroSenha" role="alert"></div>
+      <button class="btn prim grande" id="btnSenha" type="button">Entrar</button>
+    </div>
+    <div id="cardInstalar" style="margin-bottom:14px" hidden>
+      <button class="btn grande" id="btnInstalar" type="button" hidden>Instalar app neste aparelho</button>
+      <p class="ajuda" id="dicaIOS" hidden>Para instalar no iPhone: botão Compartilhar do Safari e depois "Adicionar à Tela de Início".</p>
+    </div>
     <form id="form" novalidate>
       <div class="bloco">
         <h2>Tipo da ocorrência</h2>
@@ -192,17 +206,20 @@ td.n,th.n{text-align:right}
     <div class="bloco">
       <h2>Envio para a planilha</h2>
       <div class="gpsinfo" id="envStatus" aria-live="polite">Envio não configurado.</div>
-      <label class="rot" for="envUrl">Endereço do envio</label>
-      <input class="campo" id="envUrl" autocomplete="off" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec">
-      <label class="rot" for="envChave">Chave</label>
-      <input class="campo" id="envChave" type="password" autocomplete="off" placeholder="Chave combinada">
+      <label class="rot" for="envChave">Senha da equipe</label>
+      <input class="campo" id="envChave" type="password" autocomplete="off" placeholder="Digite a senha">
+      <details style="margin-top:10px">
+        <summary class="gpsinfo">Avançado</summary>
+        <label class="rot" for="envUrl">Endereço do envio</label>
+        <input class="campo" id="envUrl" autocomplete="off" inputmode="url">
+      </details>
       <div class="acoes" style="margin-top:12px">
-        <button class="btn" id="btnSalvarEnv">Salvar configuração</button>
+        <button class="btn" id="btnSalvarEnv">Salvar senha</button>
         <button class="btn prim" id="btnEnviar">Enviar pendentes agora</button>
         <button class="btn" id="btnLink">Copiar link para outro aparelho</button>
       </div>
       <p class="ajuda">O link leva a chave junto: envie só para quem vai usar o app.</p>
-      <p class="ajuda">Configure uma vez por aparelho. Depois, os registros são enviados sozinhos quando houver internet.</p>
+      <p class="ajuda">Informe a senha uma vez por aparelho. Depois, os registros são enviados sozinhos quando houver internet.</p>
     </div>
     <div class="bloco">
       <h2>Exportar</h2>
@@ -394,18 +411,26 @@ $('#btnLimpar').addEventListener('click',function(){
 });
 
 /* ---------- envio (planilha Google via Apps Script) ---------- */
+var URL_PADRAO='https://script.google.com/macros/s/AKfycbycTF60HyyfaYKrrC8_e4F_AjGJgrGtcc6iS2dZnBhroriwjNKvMBvLYJVsmix6jSnenw/exec';
+var senhaRecusada=false;
 var K_URL='defesacivil.envio.url', K_CHAVE='defesacivil.envio.chave', enviando=false, ultErro='';
-function cfgEnvio(){return {url:(localStorage.getItem(K_URL)||'').trim(),chave:localStorage.getItem(K_CHAVE)||''}}
+function cfgEnvio(){return {url:(localStorage.getItem(K_URL)||URL_PADRAO).trim(),chave:localStorage.getItem(K_CHAVE)||''}}
 function statusEnvio(m){var e=$('#envStatus');if(e)e.textContent=m}
 function urlValida(u){return /^https:\/\/script\.google\.com\/macros\/s\/[^\s]+\/exec$/.test(u)}
+function mostrarAcesso(){
+  $('#cardAcesso').hidden=!!cfgEnvio().chave&&!senhaRecusada;
+  if(senhaRecusada)$('#erroSenha').textContent='Senha não aceita. Digite a senha atual.';
+  $('#envChave').placeholder=cfgEnvio().chave?'Senha salva':'Digite a senha';
+}
 function resumoEnvio(){
   var c=cfgEnvio(), n=ler().filter(function(r){return !r.enviado}).length;
-  if(!c.url||!c.chave) return statusEnvio('Envio não configurado. Os registros ficam só neste aparelho.');
+  mostrarAcesso();
+  if(!c.chave) return statusEnvio('Falta a senha da equipe. Os registros ficam só neste aparelho.');
   statusEnvio(n?('Configurado. '+n+' registro(s) aguardando envio.'+(ultErro?' '+ultErro:'')):'Configurado. Tudo enviado.');
 }
 function enviar(manual){
   var c=cfgEnvio();
-  if(!c.url||!c.chave){if(manual)toast('Configure o envio primeiro');return Promise.resolve()}
+  if(!c.url||!c.chave){if(manual)toast('Informe a senha da equipe');return Promise.resolve()}
   if(enviando)return Promise.resolve();
   var pend=ler().filter(function(r){return !r.enviado}).slice(0,200);
   if(!pend.length){resumoEnvio();if(manual)toast('Nada para enviar');return Promise.resolve()}
@@ -415,8 +440,8 @@ function enviar(manual){
   return fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({chave:c.chave,registros:carga})})
     .then(function(r){return r.json()})
     .then(function(j){
-      if(!j||!j.ok){ultErro=j&&j.erro==='chave_invalida'?'Chave incorreta: confira a configuração.':'O último envio falhou.';resumoEnvio();return}
-      ultErro='';
+      if(!j||!j.ok){senhaRecusada=!!j&&j.erro==='chave_invalida';ultErro=senhaRecusada?'Senha não aceita.':'O último envio falhou.';resumoEnvio();return}
+      ultErro='';senhaRecusada=false;
       var ok={};(j.recebidos||[]).forEach(function(id){ok[id]=true});
       var l=ler();l.forEach(function(r){if(ok[r.id])r.enviado=true});gravar(l);
       atualizarContagem();resumoEnvio();desenharLista();
@@ -425,12 +450,30 @@ function enviar(manual){
     .catch(function(){ultErro='Sem conexão com o envio; tentaremos de novo.';resumoEnvio()})
     .then(function(){enviando=false});
 }
+/* confere a senha no servico antes de salvar (envio vazio, nao grava nada) */
+function entrar(senha,url,aviso){
+  if(!senha){aviso('Informe a senha.');return}
+  if(!urlValida(url)){aviso('Endereço do envio inválido.');return}
+  var salvar=function(msg){
+    localStorage.setItem(K_URL,url);localStorage.setItem(K_CHAVE,senha);
+    senhaRecusada=false;ultErro='';$('#senha').value='';$('#envChave').value='';$('#erroSenha').textContent='';
+    resumoEnvio();toast(msg);enviar(false);
+  };
+  if(!navigator.onLine){salvar('Senha salva. Conferimos quando houver internet.');return}
+  aviso('Conferindo…');
+  fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({chave:senha,registros:[]})})
+    .then(function(r){return r.json()})
+    .then(function(j){
+      if(j&&j.ok){aviso('');salvar('Pronto! Envio ativado');}
+      else aviso(j&&j.erro==='chave_invalida'?'Senha incorreta.':'O serviço de envio não está pronto.');
+    })
+    .catch(function(){aviso('');salvar('Senha salva. Conferimos depois.')});
+}
+function entrarPeloCard(){entrar($('#senha').value.trim(),cfgEnvio().url,function(m){$('#erroSenha').textContent=m})}
+$('#btnSenha').addEventListener('click',entrarPeloCard);
+$('#senha').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();entrarPeloCard()}});
 $('#btnSalvarEnv').addEventListener('click',function(){
-  var u=$('#envUrl').value.trim(), k=$('#envChave').value;
-  if(!urlValida(u)){toast('Endereço inválido');return}
-  if(!k){toast('Informe a chave');return}
-  localStorage.setItem(K_URL,u);localStorage.setItem(K_CHAVE,k);
-  $('#envChave').value='';$('#envChave').placeholder='Chave salva';resumoEnvio();toast('Configuração salva');enviar(false);
+  entrar($('#envChave').value.trim()||cfgEnvio().chave,$('#envUrl').value.trim()||URL_PADRAO,function(m){statusEnvio(m)});
 });
 $('#btnEnviar').addEventListener('click',function(){enviar(true)});
 
@@ -441,7 +484,7 @@ function linkConfig(){
 }
 $('#btnLink').addEventListener('click',function(){
   var c=cfgEnvio();
-  if(!c.url||!c.chave){toast('Configure o envio primeiro');return}
+  if(!c.chave){toast('Informe a senha primeiro');return}
   var l=linkConfig();
   var manual=function(){prompt('Copie o link:',l)};
   if(navigator.clipboard&&navigator.clipboard.writeText){
@@ -454,8 +497,8 @@ function lerLinkConfig(){
   history.replaceState(null,'',location.pathname+location.search); // tira a chave da barra de endereco
   if(!urlValida(u)||!k){toast('Link de configuração inválido');return}
   if(!confirm('Configurar o envio dos registros com este link? Aceite só se ele veio da sua equipe.'))return;
-  localStorage.setItem(K_URL,u);localStorage.setItem(K_CHAVE,k);ultErro='';
-  $('#envUrl').value=u;$('#envChave').value='';$('#envChave').placeholder='Chave salva';
+  localStorage.setItem(K_URL,u);localStorage.setItem(K_CHAVE,k);ultErro='';senhaRecusada=false;
+  $('#envUrl').value=u;$('#envChave').value='';
   resumoEnvio();toast('Envio configurado');enviar(false);
 }
 window.addEventListener('hashchange',lerLinkConfig);
@@ -476,7 +519,19 @@ window.addEventListener('online',rede);window.addEventListener('offline',rede);
 montarTipos();montarContadores();
 $('#data').value=agora();$('#agente').value=localStorage.getItem(CHAVE_AG)||'';
 atualizarContagem();rede();
-$('#envUrl').value=cfgEnvio().url;if(cfgEnvio().chave)$('#envChave').placeholder='Chave salva';
+$('#envUrl').value=cfgEnvio().url;
+
+/* instalar */
+var pedidoInstalar=null;
+var instalado=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+if(!instalado&&/iphone|ipad|ipod/i.test(navigator.userAgent)){$('#cardInstalar').hidden=false;$('#dicaIOS').hidden=false}
+window.addEventListener('beforeinstallprompt',function(e){
+  e.preventDefault();pedidoInstalar=e;$('#cardInstalar').hidden=false;$('#btnInstalar').hidden=false;
+});
+$('#btnInstalar').addEventListener('click',function(){
+  if(!pedidoInstalar)return;pedidoInstalar.prompt();pedidoInstalar=null;$('#cardInstalar').hidden=true;
+});
+window.addEventListener('appinstalled',function(){$('#cardInstalar').hidden=true});
 resumoEnvio();enviar(false);
 lerLinkConfig();
 if('serviceWorker' in navigator){
