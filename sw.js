@@ -1,6 +1,6 @@
 // Service worker: guarda os arquivos do app para abrir sem internet.
 // Ao mudar qualquer arquivo do app, aumente o numero da versao.
-const VERSAO = 'ocorrencias-v02';
+const VERSAO = 'ocorrencias-v03';
 const ARQUIVOS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', e => {

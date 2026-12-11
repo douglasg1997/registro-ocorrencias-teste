@@ -199,7 +199,9 @@ td.n,th.n{text-align:right}
       <div class="acoes" style="margin-top:12px">
         <button class="btn" id="btnSalvarEnv">Salvar configuração</button>
         <button class="btn prim" id="btnEnviar">Enviar pendentes agora</button>
+        <button class="btn" id="btnLink">Copiar link para outro aparelho</button>
       </div>
+      <p class="ajuda">O link leva a chave junto: envie só para quem vai usar o app.</p>
       <p class="ajuda">Configure uma vez por aparelho. Depois, os registros são enviados sozinhos quando houver internet.</p>
     </div>
     <div class="bloco">
@@ -431,6 +433,32 @@ $('#btnSalvarEnv').addEventListener('click',function(){
   $('#envChave').value='';$('#envChave').placeholder='Chave salva';resumoEnvio();toast('Configuração salva');enviar(false);
 });
 $('#btnEnviar').addEventListener('click',function(){enviar(true)});
+
+/* link de configuracao: os dados vao depois do "#", que nao e enviado ao servidor */
+function linkConfig(){
+  var c=cfgEnvio();
+  return location.origin+location.pathname+'#envio='+encodeURIComponent(c.url)+'&chave='+encodeURIComponent(c.chave);
+}
+$('#btnLink').addEventListener('click',function(){
+  var c=cfgEnvio();
+  if(!c.url||!c.chave){toast('Configure o envio primeiro');return}
+  var l=linkConfig();
+  var manual=function(){prompt('Copie o link:',l)};
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(l).then(function(){toast('Link copiado')},manual);
+  }else manual();
+});
+function lerLinkConfig(){
+  if(location.hash.indexOf('#envio=')!==0)return;
+  var p=new URLSearchParams(location.hash.slice(1)), u=(p.get('envio')||'').trim(), k=p.get('chave')||'';
+  history.replaceState(null,'',location.pathname+location.search); // tira a chave da barra de endereco
+  if(!urlValida(u)||!k){toast('Link de configuração inválido');return}
+  if(!confirm('Configurar o envio dos registros com este link? Aceite só se ele veio da sua equipe.'))return;
+  localStorage.setItem(K_URL,u);localStorage.setItem(K_CHAVE,k);ultErro='';
+  $('#envUrl').value=u;$('#envChave').value='';$('#envChave').placeholder='Chave salva';
+  resumoEnvio();toast('Envio configurado');enviar(false);
+}
+window.addEventListener('hashchange',lerLinkConfig);
 window.addEventListener('online',function(){enviar(false)});
 
 /* ---------- estado ---------- */
@@ -450,6 +478,7 @@ $('#data').value=agora();$('#agente').value=localStorage.getItem(CHAVE_AG)||'';
 atualizarContagem();rede();
 $('#envUrl').value=cfgEnvio().url;if(cfgEnvio().chave)$('#envChave').placeholder='Chave salva';
 resumoEnvio();enviar(false);
+lerLinkConfig();
 if('serviceWorker' in navigator){
   window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
 }
