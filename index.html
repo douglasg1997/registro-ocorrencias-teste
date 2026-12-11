@@ -145,6 +145,10 @@ td.n,th.n{text-align:right}
       <button class="btn grande" id="btnInstalar" type="button" hidden>Instalar app neste aparelho</button>
       <p class="ajuda" id="dicaIOS" hidden>Para instalar no iPhone: botão Compartilhar do Safari e depois "Adicionar à Tela de Início".</p>
     </div>
+    <div class="teste" id="barraEdicao" role="status" style="margin:0 0 14px" hidden>
+      <b id="txtEdicao"></b>
+      <div style="margin-top:8px"><button class="btn" id="btnCancelar" type="button" style="min-height:44px">Cancelar edição</button></div>
+    </div>
     <form id="form" novalidate>
       <div class="bloco">
         <h2>Tipo da ocorrência</h2>
@@ -159,6 +163,7 @@ td.n,th.n{text-align:right}
             Usar minha posição
           </button>
           <span class="gpsinfo" id="gpsInfo" aria-live="polite">Sem posição</span>
+          <button type="button" class="btn perigo" id="btnSemGps" style="min-height:44px" hidden>Remover posição</button>
         </div>
         <label class="rot" for="rua">Rua ou trecho</label>
         <input class="campo" id="rua" autocomplete="off" placeholder="Ex.: Rua das Flores">
@@ -187,7 +192,7 @@ td.n,th.n{text-align:right}
       <div class="erro" id="erro" role="alert"></div>
       <button class="btn prim grande" type="submit">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>
-        Salvar registro
+        <span id="txtSalvar">Salvar registro</span>
       </button>
     </form>
   </section>
@@ -264,7 +269,7 @@ var CONT=[
  {id:'obitos',n:'Óbitos',cls:'obito'},{id:'residencias',n:'Residências afetadas'}
 ];
 var $=function(s){return document.querySelector(s)};
-var tipoSel=null, gps=null;
+var tipoSel=null, gps=null, editando=null;
 
 /* ---------- armazenamento ---------- */
 function ler(){try{return JSON.parse(localStorage.getItem(CHAVE)||'[]')}catch(e){return []}}
@@ -279,10 +284,13 @@ function montarTipos(){
   }).join('');
   $('#tipos').addEventListener('click',function(e){
     var b=e.target.closest('.tipo'); if(!b) return;
-    tipoSel=b.dataset.id;
-    document.querySelectorAll('.tipo').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});
+    marcarTipo(b.dataset.id);
     $('#erro').textContent='';
   });
+}
+function marcarTipo(id){
+  tipoSel=id;
+  document.querySelectorAll('.tipo').forEach(function(x){x.setAttribute('aria-pressed',x.dataset.id===id?'true':'false')});
 }
 function montarContadores(){
   $('#contadores').innerHTML=CONT.map(function(c){
@@ -354,10 +362,10 @@ function completarEnderecos(lista,forcar){
       .then(function(){return buscarComRepeticao(r,1)})
       .then(function(e){
         r.rua=e.rua; if(!r.bairro)r.bairro=e.bairro;
-        atualizarRegistro(r.id,function(x){x.rua=r.rua;x.bairro=r.bairro});
+        atualizarRegistro(r.id,function(x){if((x.rev||0)===(r.rev||0)){x.rua=r.rua;x.bairro=r.bairro}});
       },function(){
         r.falhas=(r.falhas||0)+1;
-        atualizarRegistro(r.id,function(x){x.falhas=r.falhas});
+        atualizarRegistro(r.id,function(x){if((x.rev||0)===(r.rev||0))x.falhas=r.falhas});
         if(r.falhas<3&&!forcar)segurar[r.id]=true;
       });
   },Promise.resolve()).then(function(){return segurar});
@@ -404,6 +412,7 @@ $('#btnGps').addEventListener('click',function(){
     var base='Posição salva (precisão ~'+gps.prec+' m)';
     info.textContent=base+'. Buscando a rua…';
     $('#erro').textContent='';
+    $('#btnSemGps').hidden=!editando;
     enderecoDe(gps.lat,gps.lon).then(function(e){
       if(vez!==buscaGps)return;
       sugerir(e);info.textContent=base+(e.rua?'. Confira a rua.':'. Rua não encontrada.');
@@ -415,30 +424,66 @@ $('#btnGps').addEventListener('click',function(){
   },{enableHighAccuracy:true,timeout:45000,maximumAge:120000});
 });
 
-/* ---------- salvar ---------- */
+$('#btnSemGps').addEventListener('click',function(){
+  gps=null;buscaGps++;this.hidden=true;$('#gpsInfo').textContent='Sem posição';
+});
+
+/* ---------- salvar e editar ---------- */
 function limpar(){
   tipoSel=null;gps=null;buscaGps++;sugerido={rua:'',bairro:''};
   document.querySelectorAll('.tipo').forEach(function(x){x.setAttribute('aria-pressed','false')});
   CONT.forEach(function(c){$('#c-'+c.id).value=0});somarPessoas();
   $('#rua').value='';$('#bairro').value='';$('#obs').value='';
   $('#data').value=agora();$('#gpsInfo').textContent='Sem posição';
+  $('#agente').value=localStorage.getItem(CHAVE_AG)||'';$('#erro').textContent='';
+  modoEdicao(null);
 }
+function modoEdicao(r){
+  editando=r?r.id:null;
+  $('#barraEdicao').hidden=!r;
+  $('#txtEdicao').textContent=r?'Editando: '+nomeTipo(r.tipo)+', '+fmt(r.data):'';
+  $('#txtSalvar').textContent=r?'Salvar alterações':'Salvar registro';
+  $('#btnSemGps').hidden=!r||!gps;
+}
+function formPreenchido(){
+  return !!(tipoSel||gps||$('#rua').value.trim()||$('#bairro').value.trim()||$('#obs').value.trim()||
+    CONT.some(function(c){return parseInt($('#c-'+c.id).value,10)>0}));
+}
+function editar(id){
+  if(editando===id){aba('p-novo');return}
+  var r=ler().filter(function(x){return x.id===id})[0];if(!r)return;
+  if(formPreenchido()&&!confirm('Descartar o que está preenchido e editar este registro?'))return;
+  limpar();
+  marcarTipo(r.tipo);
+  $('#rua').value=r.rua||'';$('#bairro').value=r.bairro||'';$('#obs').value=r.obs||'';
+  $('#data').value=r.data;$('#agente').value=r.agente||'';
+  CONT.forEach(function(c){$('#c-'+c.id).value=r[c.id]||0});somarPessoas();
+  if(r.lat!==''&&r.lat!=null){gps={lat:r.lat,lon:r.lon,prec:r.prec};$('#gpsInfo').textContent='Posição do registro mantida'}
+  modoEdicao(r);aba('p-novo');
+}
+$('#btnCancelar').addEventListener('click',function(){limpar();aba('p-reg')});
 $('#form').addEventListener('submit',function(e){
   e.preventDefault();
   var rua=$('#rua').value.trim(), bairro=$('#bairro').value.trim();
   if(!tipoSel){$('#erro').textContent='Escolha o tipo da ocorrência.';return}
   if(!gps && !rua && !bairro){$('#erro').textContent='Informe o local: use a posição ou escreva a rua/bairro.';return}
   if(!$('#data').value){$('#erro').textContent='Informe a data e a hora.';return}
-  var ag=$('#agente').value.trim();
-  localStorage.setItem(CHAVE_AG,ag);
-  var r={id:novoId(),data:$('#data').value,tipo:tipoSel,rua:rua,bairro:bairro,
+  var l=ler(), i=-1;
+  if(editando){
+    for(var k=0;k<l.length;k++)if(l[k].id===editando)i=k;
+    if(i<0){limpar();$('#erro').textContent='Este registro não está mais neste aparelho.';return}
+  }
+  var antigo=i<0?null:l[i], ag=$('#agente').value.trim();
+  if(!antigo)localStorage.setItem(CHAVE_AG,ag);
+  var r={id:antigo?antigo.id:novoId(),data:$('#data').value,tipo:tipoSel,rua:rua,bairro:bairro,
     lat:gps?gps.lat:'',lon:gps?gps.lon:'',prec:gps?gps.prec:'',
-    obs:$('#obs').value.trim(),agente:ag,criado:new Date().toISOString(),enviado:false};
+    obs:$('#obs').value.trim(),agente:ag,criado:antigo?antigo.criado:new Date().toISOString(),enviado:false};
   CONT.forEach(function(c){r[c.id]=Math.max(0,parseInt($('#c-'+c.id).value,10)||0)});
-  var l=ler();l.push(r);
+  // mesmo id e revisao maior: a planilha atualiza a linha em vez de criar outra
+  if(antigo){r.rev=(antigo.rev||0)+1;r.editado=new Date().toISOString();l[i]=r}else l.push(r);
   try{gravar(l)}catch(x){$('#erro').textContent='Não coube na memória do aparelho. Baixe e apague registros antigos.';return}
-  limpar();atualizarContagem();toast('Registro salvo');
-  window.scrollTo({top:0,behavior:'smooth'});
+  limpar();atualizarContagem();toast(antigo?'Alterações salvas':'Registro salvo');
+  if(antigo)aba('p-reg');else window.scrollTo({top:0,behavior:'smooth'});
   enviar(false);
 });
 
@@ -452,17 +497,20 @@ function desenharLista(){
     var loc=[r.rua,r.bairro].filter(Boolean).join(' · ')||(r.lat!==''?('GPS '+r.lat+', '+r.lon):'Sem local');
     var chips=CONT.filter(function(c){return r[c.id]>0}).map(function(c){
       return '<span class="chip'+(c.id==='obitos'?' o':'')+'">'+c.n+': '+r[c.id]+'</span>'}).join('');
-    return '<div class="reg"><div class="topo2"><div><b>'+esc(nomeTipo(r.tipo))+'</b><div class="loc">'+esc(loc)+'</div><div class="hora">'+esc(fmt(r.data))+'</div></div>'+
+    return '<div class="reg"><div class="topo2"><div><b>'+esc(nomeTipo(r.tipo))+'</b><div class="loc">'+esc(loc)+'</div><div class="hora">'+esc(fmt(r.data))+(r.rev?' · editado':'')+'</div></div>'+
       '<span class="st '+(r.enviado?'env':'pend')+'">'+(r.enviado?'Enviado':'Pendente')+'</span></div>'+
       (chips?'<div class="chips">'+chips+'</div>':'')+
       (r.obs?'<div class="loc">'+esc(r.obs)+'</div>':'')+
-      '<div style="margin-top:8px"><button class="btn perigo" data-del="'+esc(r.id)+'" style="min-height:44px">Excluir</button></div></div>';
+      '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-edit="'+esc(r.id)+'" style="min-height:44px">Editar</button>'+
+      '<button class="btn perigo" data-del="'+esc(r.id)+'" style="min-height:44px">Excluir</button></div></div>';
   }).join('');
 }
 $('#lista').addEventListener('click',function(e){
+  var ed=e.target.closest('[data-edit]');if(ed){editar(ed.dataset.edit);return}
   var b=e.target.closest('[data-del]');if(!b)return;
   if(!confirm('Excluir este registro? Não dá para desfazer.'))return;
   gravar(ler().filter(function(r){return r.id!==b.dataset.del}));
+  if(editando===b.dataset.del)limpar();
   desenharLista();atualizarContagem();toast('Registro excluído');
 });
 
@@ -476,7 +524,7 @@ function desenharResumo(){
   $('#tabTipos').innerHTML='<tr><th>Tipo</th><th class="n">Registros</th></tr>'+(linhas||'<tr><td colspan="2" class="vazio">Sem dados</td></tr>');
 }
 var COLS=[['id','id'],['data','data_ocorrencia'],['tipo','tipo'],['rua','rua'],['bairro','bairro'],['lat','latitude'],['lon','longitude'],['prec','precisao_m'],
- ['homens','homens_adultos'],['idosos','idosos'],['mulheres','mulheres'],['criancas','criancas'],['obitos','obitos'],['residencias','residencias_afetadas'],['obs','observacao'],['agente','agente'],['criado','registrado_em'],['enviado','enviado'],['total','total_pessoas'],['bairro_oficial','bairro_oficial'],['distrito','distrito_sanitario']];
+ ['homens','homens_adultos'],['idosos','idosos'],['mulheres','mulheres'],['criancas','criancas'],['obitos','obitos'],['residencias','residencias_afetadas'],['obs','observacao'],['agente','agente'],['criado','registrado_em'],['enviado','enviado'],['total','total_pessoas'],['bairro_oficial','bairro_oficial'],['distrito','distrito_sanitario'],['rev','revisao'],['editado','atualizado_em']];
 function celula(v){
   var s=String(v==null?'':v);
   if(/^[=+\-@\t\r]/.test(s)) s="'"+s; // evita formula no Excel
@@ -493,7 +541,7 @@ $('#btnCsv').addEventListener('click',function(){
   var linhas=[COLS.map(function(c){return celula(c[1])}).join(';')];
   l.forEach(function(r){var ter=territorio(r);linhas.push(COLS.map(function(c){
     var v=c[0]==='total'?totalDe(r):(c[0]==='bairro_oficial'?ter.bairro_oficial:(c[0]==='distrito'?ter.distrito:r[c[0]]));
-    if(v==null)v=c[0]==='homens'?0:''; if(c[0]==='tipo')v=nomeTipo(v); if(c[0]==='enviado')v=v?'sim':'nao'; return celula(v)}).join(';'))});
+    if(v==null)v=(c[0]==='homens'||c[0]==='rev')?0:''; if(c[0]==='tipo')v=nomeTipo(v); if(c[0]==='enviado')v=v?'sim':'nao'; return celula(v)}).join(';'))});
   baixar('ocorrencias_'+stamp()+'.csv','﻿'+linhas.join('\r\n'),'text/csv;charset=utf-8');
 });
 $('#btnJson').addEventListener('click',function(){
@@ -503,13 +551,13 @@ $('#btnJson').addEventListener('click',function(){
 $('#btnLimpar').addEventListener('click',function(){
   if(!ler().length)return;
   if(!confirm('Apagar TODOS os registros deste aparelho? Baixe uma cópia antes. Não dá para desfazer.'))return;
-  gravar([]);desenharResumo();atualizarContagem();toast('Registros apagados');
+  gravar([]);limpar();desenharResumo();atualizarContagem();toast('Registros apagados');
 });
 
 /* ---------- envio (planilha Google via Apps Script) ---------- */
 var URL_PADRAO='https://script.google.com/macros/s/AKfycbycTF60HyyfaYKrrC8_e4F_AjGJgrGtcc6iS2dZnBhroriwjNKvMBvLYJVsmix6jSnenw/exec';
 var senhaRecusada=false;
-var K_URL='defesacivil.envio.url', K_CHAVE='defesacivil.envio.chave', enviando=false, ultErro='';
+var K_URL='defesacivil.envio.url', K_CHAVE='defesacivil.envio.chave', enviando=false, enviarDeNovo=false, ultErro='';
 function cfgEnvio(){return {url:(localStorage.getItem(K_URL)||URL_PADRAO).trim(),chave:localStorage.getItem(K_CHAVE)||''}}
 function statusEnvio(m){var e=$('#envStatus');if(e)e.textContent=m}
 function urlValida(u){return /^https:\/\/script\.google\.com\/macros\/s\/[^\s]+\/exec$/.test(u)}
@@ -527,7 +575,7 @@ function resumoEnvio(){
 function enviar(manual){
   var c=cfgEnvio();
   if(!c.url||!c.chave){if(manual)toast('Informe a senha da equipe');return Promise.resolve()}
-  if(enviando)return Promise.resolve();
+  if(enviando){enviarDeNovo=true;return Promise.resolve()}
   var pend=ler().filter(function(r){return !r.enviado}).slice(0,200);
   if(!pend.length){resumoEnvio();if(manual)toast('Nada para enviar');return Promise.resolve()}
   if(!navigator.onLine){statusEnvio('Sem internet. '+pend.length+' registro(s) aguardando.');return Promise.resolve()}
@@ -545,12 +593,22 @@ function enviar(manual){
       if(!j||!j.ok){senhaRecusada=!!j&&j.erro==='chave_invalida';ultErro=senhaRecusada?'Senha não aceita.':'O último envio falhou.';resumoEnvio();return}
       ultErro='';senhaRecusada=false;
       var ok={};(j.recebidos||[]).forEach(function(id){ok[id]=true});
-      var l=ler();l.forEach(function(r){if(ok[r.id])r.enviado=true});gravar(l);
+      // so marca como enviado o que nao foi editado durante o envio.
+      // Edicao exige o servico na versao 4: o antigo responderia "ok" sem atualizar a linha.
+      var mandado={};pend.forEach(function(r){mandado[r.id]=r.rev||0});
+      var l=ler(), antigoServico=false;
+      l.forEach(function(r){
+        if(!ok[r.id]||mandado[r.id]!==(r.rev||0))return;
+        if(r.rev&&!(j.versao>=4)){antigoServico=true;return}
+        r.enviado=true;
+      });
+      gravar(l);
+      if(antigoServico)ultErro='O serviço de envio precisa ser atualizado para receber edições.';
       atualizarContagem();resumoEnvio();desenharLista();
       if(manual)toast('Enviado');
     })
     .catch(function(){ultErro='Sem conexão com o envio; tentaremos de novo.';resumoEnvio()})
-    .then(function(){enviando=false});
+    .then(function(){enviando=false;if(enviarDeNovo){enviarDeNovo=false;enviar(false)}});
 }
 /* confere a senha no servico antes de salvar (envio vazio, nao grava nada) */
 function entrar(senha,url,aviso){
