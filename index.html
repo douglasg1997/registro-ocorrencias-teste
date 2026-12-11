@@ -325,18 +325,34 @@ function sugerir(e){
     if(!c.value.trim()||c.value===sugerido[k]){c.value=e[k];sugerido[k]=e[k]}
   });
 }
-/* registros feitos sem internet: completa a rua antes de enviar (1 consulta por segundo) */
-function completarEnderecos(lista){
-  var faltam=lista.filter(function(r){return r.lat!==''&&!r.rua}).slice(0,20);
-  return faltam.reduce(function(p,r,i){
-    return p.then(function(){return new Promise(function(ok){setTimeout(ok,i?1100:0)})})
-      .then(function(){return enderecoDe(r.lat,r.lon)})
+/* registros feitos sem internet: completa a rua antes de enviar.
+   Logo que o sinal volta a rede ainda pode falhar: tenta 3 vezes e, se nao der, segura o registro.
+   Depois de 3 rodadas sem sucesso, envia so com as coordenadas (o dado nao pode ficar preso).
+   Devolve os ids que ainda nao devem ser enviados. */
+var ESPERA_RUA=4000;
+function pausa(ms){return new Promise(function(ok){setTimeout(ok,ms)})}
+function buscarComRepeticao(r,vez){
+  return enderecoDe(r.lat,r.lon).catch(function(e){
+    if(vez>=3)throw e;
+    return pausa(ESPERA_RUA).then(function(){return buscarComRepeticao(r,vez+1)});
+  });
+}
+function atualizarRegistro(id,mudar){var l=ler();l.forEach(function(x){if(x.id===id)mudar(x)});gravar(l)}
+function completarEnderecos(lista,forcar){
+  var segurar={}, faltam=lista.filter(function(r){return r.lat!==''&&!r.rua&&(r.falhas||0)<3});
+  faltam.slice(10).forEach(function(r){segurar[r.id]=true});   // ficam para a proxima rodada
+  return faltam.slice(0,10).reduce(function(p,r,i){
+    return p.then(function(){return pausa(i?1100:0)})
+      .then(function(){return buscarComRepeticao(r,1)})
       .then(function(e){
-        if(!e.rua&&!e.bairro)return;
         r.rua=e.rua; if(!r.bairro)r.bairro=e.bairro;
-        var l=ler();l.forEach(function(x){if(x.id===r.id){x.rua=r.rua;x.bairro=r.bairro}});gravar(l);
-      }).catch(function(){});
-  },Promise.resolve());
+        atualizarRegistro(r.id,function(x){x.rua=r.rua;x.bairro=r.bairro});
+      },function(){
+        r.falhas=(r.falhas||0)+1;
+        atualizarRegistro(r.id,function(x){x.falhas=r.falhas});
+        if(r.falhas<3&&!forcar)segurar[r.id]=true;
+      });
+  },Promise.resolve()).then(function(){return segurar});
 }
 
 /* ---------- GPS ---------- */
@@ -478,12 +494,16 @@ function enviar(manual){
   if(!pend.length){resumoEnvio();if(manual)toast('Nada para enviar');return Promise.resolve()}
   if(!navigator.onLine){statusEnvio('Sem internet. '+pend.length+' registro(s) aguardando.');return Promise.resolve()}
   enviando=true;statusEnvio('Enviando '+pend.length+' registro(s)…');
-  return completarEnderecos(pend).then(function(){
-      var carga=pend.map(function(r){var o={};for(var k in r)o[k]=r[k];o.tipo=nomeTipo(r.tipo);return o});
+  return completarEnderecos(pend,manual).then(function(segurar){
+      if(Object.keys(segurar).length){clearTimeout(enviar._de_novo);enviar._de_novo=setTimeout(function(){enviar(false)},20000)}
+      pend=pend.filter(function(r){return !segurar[r.id]});
+      if(!pend.length)return null;
+      var carga=pend.map(function(r){var o={};for(var k in r)if(k!=='falhas')o[k]=r[k];o.tipo=nomeTipo(r.tipo);return o});
       return fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({chave:c.chave,registros:carga})});
     })
-    .then(function(r){return r.json()})
+    .then(function(r){return r?r.json():'esperando'})
     .then(function(j){
+      if(j==='esperando'){ultErro='Buscando a rua; o envio será tentado em instantes.';resumoEnvio();return}
       if(!j||!j.ok){senhaRecusada=!!j&&j.erro==='chave_invalida';ultErro=senhaRecusada?'Senha não aceita.':'O último envio falhou.';resumoEnvio();return}
       ultErro='';senhaRecusada=false;
       var ok={};(j.recebidos||[]).forEach(function(id){ok[id]=true});
@@ -546,7 +566,8 @@ function lerLinkConfig(){
   resumoEnvio();toast('Envio configurado');enviar(false);
 }
 window.addEventListener('hashchange',lerLinkConfig);
-window.addEventListener('online',function(){enviar(false)});
+window.addEventListener('online',function(){setTimeout(function(){enviar(false)},ESPERA_RUA)});
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')enviar(false)});
 
 /* ---------- estado ---------- */
 function atualizarContagem(){
