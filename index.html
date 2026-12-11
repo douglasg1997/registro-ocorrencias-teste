@@ -170,6 +170,7 @@ td.n,th.n{text-align:right}
       <div class="bloco">
         <h2>Pessoas e residências afetadas</h2>
         <div class="cont" id="contadores"></div>
+        <p class="ajuda">Conte cada pessoa em um grupo só (idoso ou criança não entra como adulto). <b id="totalPessoas" aria-live="polite">Total de pessoas: 0</b></p>
       </div>
 
       <div class="bloco">
@@ -259,7 +260,7 @@ var TIPOS=[
  {id:'outro',n:'Outro',i:ic('<circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/>')}
 ];
 var CONT=[
- {id:'idosos',n:'Idosos'},{id:'mulheres',n:'Mulheres'},{id:'criancas',n:'Crianças'},
+ {id:'homens',n:'Homens adultos'},{id:'mulheres',n:'Mulheres adultas'},{id:'idosos',n:'Idosos'},{id:'criancas',n:'Crianças'},
  {id:'obitos',n:'Óbitos',cls:'obito'},{id:'residencias',n:'Residências afetadas'}
 ];
 var $=function(s){return document.querySelector(s)};
@@ -294,7 +295,14 @@ function montarContadores(){
     var b=e.target.closest('button[data-c]'); if(!b) return;
     var i=$('#c-'+b.dataset.c), v=(parseInt(i.value,10)||0)+parseInt(b.dataset.d,10);
     i.value=Math.max(0,Math.min(9999,v));
+    somarPessoas();
   });
+  $('#contadores').addEventListener('input',somarPessoas);
+}
+var PESSOAS=['homens','mulheres','idosos','criancas'];
+function totalDe(r){return PESSOAS.reduce(function(s,k){return s+(r[k]||0)},0)}
+function somarPessoas(){
+  $('#totalPessoas').textContent='Total de pessoas: '+PESSOAS.reduce(function(s,k){return s+Math.max(0,parseInt($('#c-'+k).value,10)||0)},0);
 }
 function agora(){var d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
 function toast(m){var t=$('#toast');t.textContent=m;t.classList.add('v');clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove('v')},2200)}
@@ -355,6 +363,35 @@ function completarEnderecos(lista,forcar){
   },Promise.resolve()).then(function(){return segurar});
 }
 
+/* ---------- bairro e distrito oficiais (funciona sem internet) ---------- */
+var GEO=null;
+function carregarGeo(){
+  if(GEO)return Promise.resolve(GEO);
+  return fetch('geo.json').then(function(r){return r.json()}).then(function(j){GEO=j;return j}).catch(function(){return null});
+}
+function dentro(x,y,aneis){   // regra par-impar: trata ilhas e buracos
+  var d=false;
+  aneis.forEach(function(a){
+    for(var i=0,j=a.length-1;i<a.length;j=i++){
+      if((a[i][1]>y)!==(a[j][1]>y)&&x<(a[j][0]-a[i][0])*(y-a[i][1])/(a[j][1]-a[i][1])+a[i][0])d=!d;
+    }
+  });
+  return d;
+}
+function limpo(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase()}
+function territorio(r){
+  var o={bairro_oficial:'',distrito:''};
+  if(!GEO)return o;
+  var achar=function(lista){for(var i=0;i<lista.length;i++)if(dentro(r.lon,r.lat,lista[i].a))return lista[i].n;return ''};
+  if(r.lat!==''&&r.lat!=null){o.bairro_oficial=achar(GEO.bairros);o.distrito=achar(GEO.distritos)}
+  if(!o.bairro_oficial&&r.bairro){   // sem coordenada: usa o bairro digitado
+    var q=limpo(r.bairro);if(q==='CIC'||q==='CIDADE INDUSTRIAL')q='CIDADE INDUSTRIAL DE CURITIBA';
+    GEO.bairros.forEach(function(b){if(limpo(b.n)===q)o.bairro_oficial=b.n});
+    if(o.bairro_oficial&&!o.distrito)o.distrito=GEO.regional[o.bairro_oficial]||'';
+  }
+  return o;
+}
+
 /* ---------- GPS ---------- */
 $('#btnGps').addEventListener('click',function(){
   var info=$('#gpsInfo');
@@ -382,7 +419,7 @@ $('#btnGps').addEventListener('click',function(){
 function limpar(){
   tipoSel=null;gps=null;buscaGps++;sugerido={rua:'',bairro:''};
   document.querySelectorAll('.tipo').forEach(function(x){x.setAttribute('aria-pressed','false')});
-  CONT.forEach(function(c){$('#c-'+c.id).value=0});
+  CONT.forEach(function(c){$('#c-'+c.id).value=0});somarPessoas();
   $('#rua').value='';$('#bairro').value='';$('#obs').value='';
   $('#data').value=agora();$('#gpsInfo').textContent='Sem posição';
 }
@@ -431,15 +468,15 @@ $('#lista').addEventListener('click',function(e){
 
 /* ---------- resumo e exportacao ---------- */
 function desenharResumo(){
-  var l=ler(), s={idosos:0,mulheres:0,criancas:0,obitos:0,residencias:0}, por={};
+  var l=ler(), s={homens:0,idosos:0,mulheres:0,criancas:0,obitos:0,residencias:0}, por={};
   l.forEach(function(r){for(var k in s)s[k]+=r[k]||0;por[r.tipo]=(por[r.tipo]||0)+1});
-  var k=[['Registros',l.length],['Residências',s.residencias],['Idosos',s.idosos],['Mulheres',s.mulheres],['Crianças',s.criancas],['Óbitos',s.obitos]];
+  var k=[['Registros',l.length],['Pessoas afetadas',totalDe(s)],['Homens adultos',s.homens],['Mulheres adultas',s.mulheres],['Idosos',s.idosos],['Crianças',s.criancas],['Óbitos',s.obitos],['Residências',s.residencias]];
   $('#kpis').innerHTML=k.map(function(x){return '<div class="kpi"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>'}).join('');
   var linhas=TIPOS.filter(function(t){return por[t.id]}).map(function(t){return '<tr><td>'+t.n+'</td><td class="n">'+por[t.id]+'</td></tr>'}).join('');
   $('#tabTipos').innerHTML='<tr><th>Tipo</th><th class="n">Registros</th></tr>'+(linhas||'<tr><td colspan="2" class="vazio">Sem dados</td></tr>');
 }
 var COLS=[['id','id'],['data','data_ocorrencia'],['tipo','tipo'],['rua','rua'],['bairro','bairro'],['lat','latitude'],['lon','longitude'],['prec','precisao_m'],
- ['idosos','idosos'],['mulheres','mulheres'],['criancas','criancas'],['obitos','obitos'],['residencias','residencias_afetadas'],['obs','observacao'],['agente','agente'],['criado','registrado_em'],['enviado','enviado']];
+ ['homens','homens_adultos'],['idosos','idosos'],['mulheres','mulheres'],['criancas','criancas'],['obitos','obitos'],['residencias','residencias_afetadas'],['obs','observacao'],['agente','agente'],['criado','registrado_em'],['enviado','enviado'],['total','total_pessoas'],['bairro_oficial','bairro_oficial'],['distrito','distrito_sanitario']];
 function celula(v){
   var s=String(v==null?'':v);
   if(/^[=+\-@\t\r]/.test(s)) s="'"+s; // evita formula no Excel
@@ -454,8 +491,9 @@ function stamp(){return new Date().toISOString().slice(0,16).replace(/[-:T]/g,''
 $('#btnCsv').addEventListener('click',function(){
   var l=ler();if(!l.length){toast('Sem registros');return}
   var linhas=[COLS.map(function(c){return celula(c[1])}).join(';')];
-  l.forEach(function(r){linhas.push(COLS.map(function(c){
-    var v=r[c[0]]; if(c[0]==='tipo')v=nomeTipo(v); if(c[0]==='enviado')v=v?'sim':'nao'; return celula(v)}).join(';'))});
+  l.forEach(function(r){var ter=territorio(r);linhas.push(COLS.map(function(c){
+    var v=c[0]==='total'?totalDe(r):(c[0]==='bairro_oficial'?ter.bairro_oficial:(c[0]==='distrito'?ter.distrito:r[c[0]]));
+    if(v==null)v=c[0]==='homens'?0:''; if(c[0]==='tipo')v=nomeTipo(v); if(c[0]==='enviado')v=v?'sim':'nao'; return celula(v)}).join(';'))});
   baixar('ocorrencias_'+stamp()+'.csv','﻿'+linhas.join('\r\n'),'text/csv;charset=utf-8');
 });
 $('#btnJson').addEventListener('click',function(){
@@ -494,11 +532,11 @@ function enviar(manual){
   if(!pend.length){resumoEnvio();if(manual)toast('Nada para enviar');return Promise.resolve()}
   if(!navigator.onLine){statusEnvio('Sem internet. '+pend.length+' registro(s) aguardando.');return Promise.resolve()}
   enviando=true;statusEnvio('Enviando '+pend.length+' registro(s)…');
-  return completarEnderecos(pend,manual).then(function(segurar){
+  return carregarGeo().then(function(){return completarEnderecos(pend,manual)}).then(function(segurar){
       if(Object.keys(segurar).length){clearTimeout(enviar._de_novo);enviar._de_novo=setTimeout(function(){enviar(false)},20000)}
       pend=pend.filter(function(r){return !segurar[r.id]});
       if(!pend.length)return null;
-      var carga=pend.map(function(r){var o={};for(var k in r)if(k!=='falhas')o[k]=r[k];o.tipo=nomeTipo(r.tipo);return o});
+      var carga=pend.map(function(r){var o={};for(var k in r)if(k!=='falhas')o[k]=r[k];o.tipo=nomeTipo(r.tipo);var ter=territorio(r);o.bairro_oficial=ter.bairro_oficial;o.distrito=ter.distrito;return o});
       return fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({chave:c.chave,registros:carga})});
     })
     .then(function(r){return r?r.json():'esperando'})
@@ -599,6 +637,7 @@ $('#btnInstalar').addEventListener('click',function(){
 window.addEventListener('appinstalled',function(){$('#cardInstalar').hidden=true});
 resumoEnvio();enviar(false);
 lerLinkConfig();
+carregarGeo();
 if('serviceWorker' in navigator){
   window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
 }
